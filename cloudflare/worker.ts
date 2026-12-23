@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { randomInt } from 'node:crypto';
-import { act, advance, createRoom, GameError, join, snapshot, type Room } from '../src/game.ts';
+import { act, advance, createRoom, GameError, join, snapshot, spectatorSnapshot, type Room } from '../src/game.ts';
+import { inviteQr } from '../src/invite.ts';
 
 interface Bindings {
   ASSETS: Fetcher;
@@ -8,7 +9,7 @@ interface Bindings {
 }
 
 const day = 86_400_000;
-const roomPath = /^\/api\/rooms\/([A-Z2-9]{6})(?:\/(join|events|action))?$/;
+const roomPath = /^\/api\/rooms\/([A-Z2-9]{6})(?:\/(join|events|action|spectate|qr))?$/;
 const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const headers = {
   'Cache-Control': 'no-store',
@@ -156,6 +157,13 @@ export class GameRoom extends DurableObject<Bindings> {
       return json(view(room, host.id), 201, sessionCookie(room, host, request));
     }
     if (!room) throw new GameError('ルームが見つかりません。', 404);
+    if (method === 'GET' && endpoint === 'spectate') {
+      return json(spectatorSnapshot(room, Date.now()));
+    }
+    if (method === 'GET' && endpoint === 'qr') {
+      const svg = inviteQr(code, new URL(request.url).searchParams.get('origin'));
+      return new Response(svg, { headers: { ...headers, 'Content-Type': 'image/svg+xml; charset=utf-8' } });
+    }
     const token = /(?:^|;\s*)mission_session=([\w-]+)/.exec(request.headers.get('Cookie') ?? '')?.[1];
     const player = room.players.find(entry => entry.token === token);
     if (method === 'POST' && endpoint === 'join') {

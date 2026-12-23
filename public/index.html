@@ -41,19 +41,31 @@
         <span class="coord north">N</span><span class="coord east">E</span>
         <span class="coord south">S</span><span class="coord west">W</span>
       </div>
-      <form class="access panel" id="access">
-        <h2>ルームに入る</h2>
-        <p>仲間を招待するか、コードで参加できます。</p>
-        <label for="name">ニックネーム</label>
-        <input id="name" name="name" placeholder="ニックネームを入力" maxlength="16" required autocomplete="nickname">
-        <button class="primary create" type="submit" value="create"><span aria-hidden="true">＋</span> ルームを作成</button>
-        <div class="divider"><span>または招待コードで参加</span></div>
-        <div class="join-row">
-          <input id="code" name="code" aria-label="参加コード" placeholder="例 ABC234" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button class="secondary join" type="submit" value="join">参加 <span aria-hidden="true">→</span></button>
+      <div class="access panel" id="access">
+        <div class="access-tabs" role="tablist" aria-label="ルームの利用方法">
+          <button id="tab-create" type="button" role="tab" aria-selected="true" aria-controls="panel-create" data-mode="create">ルーム作成</button>
+          <button id="tab-join" type="button" role="tab" aria-selected="false" aria-controls="panel-join" data-mode="join" tabindex="-1">ルーム参加</button>
+          <button id="tab-watch" type="button" role="tab" aria-selected="false" aria-controls="panel-watch" data-mode="watch" tabindex="-1">観戦</button>
         </div>
+        <form id="panel-create" role="tabpanel" aria-labelledby="tab-create" data-mode="create">
+          <label for="name">ニックネーム</label>
+          <input id="name" name="name" placeholder="ゲーム内で使う名前" maxlength="16" required autocomplete="nickname">
+          <button class="primary access-submit" type="submit">ルームを作成 <span aria-hidden="true">＋</span></button>
+        </form>
+        <form id="panel-join" role="tabpanel" aria-labelledby="tab-join" data-mode="join" hidden>
+          <label for="code">参加コード</label>
+          <input class="code-input" id="code" name="code" placeholder="例 ABC234" maxlength="6" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <label for="join-name">ニックネーム</label>
+          <input id="join-name" name="name" placeholder="ゲーム内で使う名前" maxlength="16" required autocomplete="nickname">
+          <button class="primary access-submit" type="submit">ルームに参加 <span aria-hidden="true">→</span></button>
+        </form>
+        <form id="panel-watch" role="tabpanel" aria-labelledby="tab-watch" data-mode="watch" hidden>
+          <label for="watch-code">観戦するルームのコード</label>
+          <input class="code-input" id="watch-code" name="code" placeholder="例 ABC234" maxlength="6" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button class="primary access-submit" type="submit">観戦画面を開く <span aria-hidden="true">↗</span></button>
+        </form>
         <p id="access-error" class="error" role="alert"></p>
-      </form>
+      </div>
     </section>
     <section class="rules" id="rules" aria-labelledby="rules-heading">
       <div class="section-heading"><h2 id="rules-heading">遊び方</h2><span></span></div>
@@ -69,6 +81,7 @@
       </details>
     </section>
     <section id="room" hidden aria-label="ゲームルーム"></section>
+    <section id="spectator" hidden aria-label="観戦画面"></section>
   </main>
   <footer class="site-footer"><span>SECRET MISSION</span><span>通話の準備ができたら、任務開始。</span></footer>
 </body>

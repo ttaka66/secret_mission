@@ -253,3 +253,14 @@ export function snapshot(room: Room, id: string, now: number) {
     standings: room.phase === 'RESULTS' ? results(room) : [],
   };
 }
+
+export function spectatorSnapshot(room: Room, now: number) {
+  return {
+    code: room.code, phase: room.phase, round: room.round, now, deadline: room.deadline,
+    minutes: room.minutes, count: room.count,
+    players: room.players.map(({ name }) => name),
+    standings: room.phase === 'RESULTS' ? results(room).map(({ id, rank, score }) => ({
+      name: room.players.find(player => player.id === id)!.name, rank, score,
+    })) : [],
+  };
+}

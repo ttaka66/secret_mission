@@ -33,20 +33,42 @@ test('five browser sessions play, reconnect, vote and rematch', { timeout: worke
   const errors: Error[] = [];
   for (const page of pages) page.on('pageerror', error => errors.push(error));
   await host.goto(url);
-  await host.getByLabel('ニックネーム').fill(names[0]);
+  await host.getByRole('textbox', { name: 'ニックネーム' }).fill(names[0]);
   await host.getByRole('button', { name: 'ルームを作成' }).click();
   await host.getByRole('heading', { name: 'ロビー' }).waitFor();
-  const room = new URL(host.url()).searchParams.get('room');
+  const room = new URL(host.url()).searchParams.get('play');
   assert.ok(room);
   const base = '/api/rooms/' + room;
+  const qr = host.getByRole('img', { name: 'ルーム参加用QRコード' });
+  assert.ok(await qr.evaluate(async image => {
+    await (image as HTMLImageElement).decode();
+    return (image as HTMLImageElement).naturalWidth > 0;
+  }));
+  const viewer = await browser.newPage();
+  viewer.on('pageerror', error => errors.push(error));
+  await viewer.goto(url);
+  await viewer.getByRole('tab', { name: '観戦' }).click();
+  await viewer.getByLabel('観戦するルームのコード').fill(room);
+  await viewer.getByRole('button', { name: '観戦画面を開く' }).click();
+  await viewer.getByRole('heading', { name: '招待を受け取って、通話に集合' }).waitFor();
+  await viewer.getByText('1/8', { exact: true }).waitFor();
+  assert.equal((await viewer.context().cookies()).length, 0);
+  await viewer.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await viewer.getByRole('button', { name: '招待URLをコピー' }).click();
+  await viewer.getByText('招待URLをコピーしました。').waitFor();
+  assert.equal(await viewer.evaluate(() => navigator.clipboard.readText()), url + '/?room=' + room);
   const outsider = await fetch(url + base);
   assert.equal(outsider.status, 401);
   for (const [index, page] of pages.slice(1).entries()) {
-    await page.goto(index === 0 ? host.url() : url);
+    await page.goto(index === 0 ? url + '/?room=' + room : url);
+    const joinTab = page.getByRole('tab', { name: 'ルーム参加' });
+    if (index === 0) assert.equal(await joinTab.getAttribute('aria-selected'), 'true');
+    else await joinTab.click();
+    assert.equal(await page.getByLabel('参加コード').inputValue(), index === 0 ? room : '');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.getByLabel('ニックネーム').fill(names[index + 1]);
+    await page.getByRole('textbox', { name: 'ニックネーム' }).fill(names[index + 1]);
     if (index !== 0) await page.getByLabel('参加コード').fill(room);
-    await page.getByRole('button', { name: '参加' }).click();
+    await page.getByRole('button', { name: 'ルームに参加' }).click();
     await page.getByRole('heading', { name: 'ロビー' }).waitFor();
   }
   await host.getByText('5/8', { exact: true }).waitFor();
@@ -63,6 +85,14 @@ test('five browser sessions play, reconnect, vote and rematch', { timeout: worke
   await Promise.all(pages.map(page => page.getByRole('button', { name: '達成', exact: true }).first().waitFor()));
   const own = await host.locator('.mission h2').first().textContent();
   assert.ok(own);
+  await viewer.getByRole('heading', { name: '通話の中で秘密の任務を遂行' }).waitFor();
+  await viewer.getByRole('timer').waitFor();
+  assert.equal(await viewer.getByRole('button', { name: '招待URLをコピー' }).isVisible(), true);
+  assert.equal(await viewer.getByText(own, { exact: true }).count(), 0);
+  const audience = await (await fetch(url + base + '/spectate')).json();
+  assert.deepEqual(Object.keys(audience).sort(),
+    ['code', 'count', 'deadline', 'minutes', 'now', 'phase', 'players', 'round', 'standings'].sort());
+  assert.equal(audience.players.length, 5);
   for (const page of pages.slice(1)) assert.equal(await page.getByText(own, { exact: true }).count(), 0);
   await host.getByRole('button', { name: '達成', exact: true }).first().click();
   await host.getByRole('button', { name: '達成済み' }).waitFor();
@@ -89,6 +119,8 @@ test('five browser sessions play, reconnect, vote and rematch', { timeout: worke
     await page.getByRole('button', { name: '承認する', exact: true }).click();
   }
   await Promise.all(pages.map(page => page.getByRole('heading', { name: '最終ランキング' }).waitFor()));
+  await viewer.getByRole('heading', { name: 'ランキング' }).waitFor();
+  assert.equal(await viewer.getByText(own, { exact: true }).count(), 0);
   const hostScore = host.locator('.score-row').filter({ hasText: names[0] });
   assert.match(await hostScore.textContent() ?? '', /達成 100/);
   assert.equal(await hostScore.getByText(own, { exact: true }).count(), 1);

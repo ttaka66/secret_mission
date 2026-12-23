@@ -2,7 +2,8 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { resolve, dirname } from 'node:path';
-import { act, advance, createRoom, GameError, join, snapshot, type Room } from './game.ts';
+import { act, advance, createRoom, GameError, join, snapshot, spectatorSnapshot, type Room } from './game.ts';
+import { inviteQr } from './invite.ts';
 
 const publicFiles: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
@@ -136,11 +137,20 @@ export function createApp({ clock = Date.now, dataFile, secureCookie = false }:
       setSession(res, room, member);
       return json(res, snapshot(room, member.id, clock()), 201);
     }
-    const match = /^\/api\/rooms\/([A-Z2-9]{6})(?:\/(join|events|action))?$/.exec(path);
+    const match = /^\/api\/rooms\/([A-Z2-9]{6})(?:\/(join|events|action|spectate|qr))?$/.exec(path);
     if (!match) throw new GameError('ページが見つかりません。', 404);
     const [, code, endpoint] = match;
     const data = method === 'POST' ? await body(req) : {};
     let room = current(code);
+    if (method === 'GET' && endpoint === 'spectate') {
+      return json(res, spectatorSnapshot(room, clock()));
+    }
+    if (method === 'GET' && endpoint === 'qr') {
+      const svg = inviteQr(code, url.searchParams.get('origin'));
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
+      res.end(svg);
+      return;
+    }
     const token = /(?:^|;\s*)mission_session=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
     let member = room.players.find(item => item.token === token);
     if (method === 'POST' && endpoint === 'join') {

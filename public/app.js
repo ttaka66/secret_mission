@@ -1,6 +1,7 @@
 const roomElement = document.querySelector('#room');
 const access = document.querySelector('#access');
-const codeInput = document.querySelector('#code');
+const spectatorElement = document.querySelector('#spectator');
+const tabs = Array.from(access.querySelectorAll('[role="tab"]'));
 const accessError = document.querySelector('#access-error');
 const phases = {
   LOBBY: 'ロビー',
@@ -34,7 +35,7 @@ async function api(path, data) {
     body: JSON.stringify(data),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
+  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
   return result;
 }
 
@@ -60,10 +61,7 @@ function accept(next) {
 }
 
 function openRoom(snapshot) {
-  const url = new URL(location.href);
-  url.searchParams.set('room', snapshot.code);
-  url.hash = '';
-  history.replaceState(null, '', url);
+  history.replaceState(null, '', roomLink('play', snapshot.code));
   document.querySelector('.landing').hidden = true;
   document.querySelector('.rules').hidden = true;
   roomElement.hidden = false;
@@ -112,41 +110,188 @@ function connectSocket(code, delay = 500) {
   };
 }
 
-const invited = new URL(location.href).searchParams.get('room')?.toUpperCase() ?? '';
-if (/^[A-Z2-9]{6}$/.test(invited)) {
-  codeInput.value = invited;
-  api('/' + invited).then(openRoom).catch(() => {});
+function selectTab(mode, focus = false) {
+  for (const tab of tabs) {
+    const selected = tab.dataset.mode === mode;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+    if (selected && focus) tab.focus();
+  }
+  accessError.textContent = '';
+}
+
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => selectTab(tab.dataset.mode));
+  tab.addEventListener('keydown', event => {
+    const target = {
+      ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      Home: 0, End: tabs.length - 1,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    selectTab(tabs[target].dataset.mode, true);
+  });
+});
+
+function validCode(value) {
+  return /^[A-Z2-9]{6}$/.test(value);
+}
+
+const params = new URL(location.href).searchParams;
+const watchCode = params.get('watch')?.toUpperCase() ?? '';
+const resumeCode = params.get('play')?.toUpperCase() ?? '';
+const inviteCode = params.get('room')?.toUpperCase() ?? '';
+if (validCode(watchCode)) {
+  selectTab('watch');
+  document.querySelector('#watch-code').value = watchCode;
+  api('/' + watchCode + '/spectate').then(openSpectator).catch(error => {
+    accessError.textContent = error.message;
+  });
+} else if (validCode(inviteCode) || validCode(resumeCode)) {
+  selectTab('join');
+  document.querySelector('#code').value = inviteCode || resumeCode;
+  if (validCode(resumeCode)) api('/' + resumeCode).then(openRoom).catch(() => {});
 }
 
 access.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy) return;
-  const name = new FormData(access).get('name');
-  const code = codeInput.value.trim().toUpperCase();
-  const isJoin = event.submitter?.value === 'join';
-  if (isJoin && !/^[A-Z2-9]{6}$/.test(code)) {
+  const form = event.target;
+  const mode = form.dataset.mode;
+  const values = new FormData(form);
+  const code = String(values.get('code') ?? '').trim().toUpperCase();
+  if (mode !== 'create' && !validCode(code)) {
     accessError.textContent = '6文字の参加コードを入力してください。';
-    codeInput.focus();
+    form.elements.code.focus();
     return;
   }
   busy = true;
-  access.querySelectorAll('button').forEach(button => { button.disabled = true; });
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
   accessError.textContent = '';
   try {
-    openRoom(await api(isJoin ? '/' + code + '/join' : '', { name }));
+    if (mode === 'watch') openSpectator(await api('/' + code + '/spectate'));
+    else openRoom(await api(mode === 'join' ? '/' + code + '/join' : '', { name: values.get('name') }));
   } catch (error) {
     accessError.textContent = error.message;
   } finally {
     busy = false;
-    access.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    button.disabled = false;
   }
 });
 
-codeInput.addEventListener('keydown', event => {
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    access.requestSubmit(access.querySelector('.join'));
+function roomLink(parameter, code) {
+  const url = new URL('/', location.origin);
+  url.searchParams.set(parameter, code);
+  return url.href;
+}
+
+async function copyInvite(code) {
+  const url = roomLink('room', code);
+  try {
+    await navigator.clipboard.writeText(url);
+    return '招待URLをコピーしました。';
+  } catch {
+    window.prompt('招待URLをコピーしてください。', url);
+    return '';
   }
+}
+
+function inviteQr(code) {
+  return '/api/rooms/' + code + '/qr?origin=' + encodeURIComponent(location.origin);
+}
+
+function invitePanel(code) {
+  return `<div class="invite-block">
+    <img class="invite-qr" width="130" height="130" src="${inviteQr(code)}" alt="ルーム参加用QRコード">
+    <div>
+      <p class="help">スマートフォンでQRコードを読むか、参加コードを入力してください。</p>
+      <p class="code-display">${code}</p>
+    </div>
+  </div>`;
+}
+
+const guidance = {
+  LOBBY: ['招待を受け取って、通話に集合', '参加者が3人以上揃ったら、ホストがゲームを開始します。'],
+  PLAYING: ['通話の中で秘密の任務を遂行', '各自の画面で任務を確認し、できたら「達成」を押しましょう。'],
+  GUESSING: ['仲間の任務を4択で推理', '各自の画面で回答を選んで送信しましょう。'],
+  REVIEWING: ['任務の達成を投票で判定', '各自の画面で達成申告を確認し、承認するか投票しましょう。'],
+  RESULTS: ['得点と順位を発表', 'もう一度遊ぶときは、ホストが再戦を選びます。'],
+};
+let watching;
+let spectatorSyncTime;
+let spectatorContent;
+let spectatorNotice = '';
+
+function openSpectator(snapshot) {
+  history.replaceState(null, '', roomLink('watch', snapshot.code));
+  document.querySelector('.landing').hidden = true;
+  document.querySelector('.rules').hidden = true;
+  spectatorElement.hidden = false;
+  renderSpectator(snapshot);
+  spectatorElement.querySelector('h1').focus();
+  setTimeout(refreshSpectator, 2000);
+}
+
+async function refreshSpectator() {
+  try {
+    renderSpectator(await api('/' + watching.code + '/spectate'));
+    spectatorElement.querySelector('.connection').textContent = '';
+  } catch (error) {
+    spectatorElement.querySelector('.connection').textContent = error.message;
+    if (error.status === 404) return;
+  }
+  setTimeout(refreshSpectator, 2000);
+}
+
+function renderSpectator(snapshot) {
+  watching = snapshot;
+  spectatorSyncTime = performance.now();
+  const { now, ...content } = snapshot;
+  const signature = JSON.stringify(content);
+  if (signature === spectatorContent) return;
+  spectatorContent = signature;
+  const [heading, detail] = guidance[snapshot.phase];
+  spectatorElement.innerHTML = `
+    <div class="spectator-header">
+      <span>観戦モード ・ ${snapshot.code}</span>
+      <div class="spectator-links">
+        <button type="button" class="secondary" data-copy-invite>招待URLをコピー</button>
+        <a href="/">トップへ戻る</a>
+      </div>
+    </div>
+    <p class="spectator-notice" role="status">${spectatorNotice}</p>
+    ${phaseProgress(snapshot.phase)}
+    <p class="connection" role="status"></p>
+    <article class="panel room-card spectator-stage">
+      <div><p class="gold">${phases[snapshot.phase]}</p><h1 tabindex="-1">${heading}</h1><p>${detail}</p></div>
+      ${timerMarkup(snapshot.deadline)}
+    </article>
+    <div class="spectator-grid">
+      <article class="panel room-card">
+        <h2>参加者 <span class="gold">${snapshot.players.length}/8</span></h2>
+        <ul class="roster">${snapshot.players.map(name => `<li>${escape(name)}</li>`).join('')}</ul>
+        ${snapshot.phase === 'LOBBY' ? invitePanel(snapshot.code) : ''}
+        ${snapshot.standings.length ? `<h2 class="spectator-rank">ランキング</h2><ul class="roster">${snapshot.standings.map(row =>
+          `<li><span>${row.rank}位 ・ ${escape(row.name)}</span><strong class="gold">${row.score} pt</strong></li>`).join('')}</ul>` : ''}
+      </article>
+      <article class="panel room-card">
+        <h2>遊び方と得点</h2>
+        <ol class="spectator-rules">
+          <li>自由会話は${snapshot.minutes}分。一人${snapshot.count}件の秘密の任務に挑戦します。</li>
+          <li>推理は60秒。仲間ごとに本物の任務を1つ選びます。</li>
+          <li>投票は90秒。本人以外の過半数の承認で達成となります。</li>
+        </ol>
+        <p>任務達成は100点、誰にも見破られなければ追加50点。推理の正解は1件につき100点です。</p>
+      </article>
+    </div>`;
+}
+
+spectatorElement.addEventListener('click', async event => {
+  if (!event.target.closest('[data-copy-invite]')) return;
+  spectatorNotice = await copyInvite(watching.code);
+  spectatorElement.querySelector('.spectator-notice').textContent = spectatorNotice;
 });
 
 function roster() {
@@ -166,9 +311,11 @@ function lobby() {
   return `<div class="room-stack">
     <article class="panel room-card">
       <h2>仲間を招待</h2>
-      <p class="help">招待URLか参加コードを、通話の仲間へ共有してください。</p>
-      <p class="code-display">${state.code}</p>
-      <button type="button" class="secondary" data-action="copy">招待URLをコピー</button>
+      ${invitePanel(state.code)}
+      <div class="invite-actions">
+        <button type="button" class="secondary" data-action="copy">招待URLをコピー</button>
+        <a class="secondary button-link" href="${roomLink('watch', state.code)}" target="_blank" rel="noopener">観戦画面を開く ↗</a>
+      </div>
     </article>
     <article class="panel room-card">
       <h2>ゲーム設定</h2>
@@ -259,11 +406,10 @@ function render(animate = false) {
   const previousInput = previous?.matches('input, select') ? previous : null;
   const previousButton = previous?.dataset.action ? previous : null;
   const content = { LOBBY: lobby, PLAYING: playing, GUESSING: guessing, REVIEWING: review, RESULTS: results };
-  roomElement.innerHTML = `<ol class="progress" aria-label="ゲーム進行">${Object.keys(phases).map((phase, index) =>
-    `<li ${state.phase === phase ? 'aria-current="step"' : ''}>${labels[index]}</li>`).join('')}</ol>
+  roomElement.innerHTML = `${phaseProgress(state.phase)}
     <div class="room-top">
       <div><p class="connection" role="status"></p><h1 tabindex="-1">${phases[state.phase]}</h1></div>
-      ${state.deadline === null ? '' : '<div class="timer" role="timer" aria-live="off"><small>残り時間</small><span>--:--</span></div>'}
+      ${timerMarkup(state.deadline)}
     </div>
     <p class="error" role="alert"></p>
     <div class="room-grid">${content[state.phase](animate)}${roster()}</div>`;
@@ -287,13 +433,26 @@ function updateStatus() {
   if (error) error.textContent = roomError;
 }
 
-function tick() {
-  const timer = roomElement.querySelector('.timer');
+function phaseProgress(active) {
+  return `<ol class="progress" aria-label="ゲーム進行">${Object.keys(phases).map((phase, index) =>
+    `<li ${active === phase ? 'aria-current="step"' : ''}>${labels[index]}</li>`).join('')}</ol>`;
+}
+
+function timerMarkup(deadline) {
+  return deadline === null ? '' : '<div class="timer" role="timer" aria-live="off"><small>残り時間</small><span>--:--</span></div>';
+}
+
+function paintTimer(container, snapshot, syncedAt) {
+  const timer = container.querySelector('.timer');
   if (!timer) return;
-  const remaining = Math.max(0, Math.ceil((state.deadline - state.now - performance.now() + syncTime) / 1000));
+  const remaining = Math.max(0, Math.ceil((snapshot.deadline - snapshot.now - performance.now() + syncedAt) / 1000));
   timer.querySelector('span').textContent = [Math.floor(remaining / 60), remaining % 60]
     .map(value => String(value).padStart(2, '0')).join(':');
   timer.classList.toggle('urgent', remaining <= 15);
+}
+function tick() {
+  if (state) paintTimer(roomElement, state, syncTime);
+  if (watching) paintTimer(spectatorElement, watching, spectatorSyncTime);
 }
 setInterval(tick, 200);
 
@@ -338,14 +497,7 @@ roomElement.addEventListener('click', async event => {
   if (!button) return;
   const { action: type, id, value } = button.dataset;
   if (type === 'copy') {
-    const url = new URL('/', location.origin);
-    url.searchParams.set('room', state.code);
-    try {
-      await navigator.clipboard.writeText(url.href);
-      notice = '招待URLをコピーしました。';
-    } catch {
-      window.prompt('招待URLをコピーしてください。', url.href);
-    }
+    notice = await copyInvite(state.code);
     updateStatus();
     return;
   }
