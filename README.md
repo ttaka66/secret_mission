@@ -58,7 +58,7 @@ npm run dev:cloudflare
 Cloudflare アカウントで Workers を利用できる状態にし、`workers.dev` のサブドメインを設定します。リポジトリのルートで次を実行してください。
 
 ```sh
-npx wrangler login
+npm run login:cloudflare
 npm run deploy:cloudflare
 ```
 

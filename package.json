@@ -11,8 +11,9 @@
     "start": "node src/server.ts",
     "test": "node --test test/game.test.ts",
     "test:e2e": "node --test test/browser.test.ts",
-    "dev:cloudflare": "wrangler dev",
-    "deploy:cloudflare": "wrangler deploy"
+    "dev:cloudflare": "node ./node_modules/wrangler/bin/wrangler.js dev",
+    "deploy:cloudflare": "node ./node_modules/wrangler/bin/wrangler.js deploy",
+    "login:cloudflare": "node ./node_modules/wrangler/bin/wrangler.js login"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
