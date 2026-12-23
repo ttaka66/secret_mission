@@ -7,6 +7,7 @@ import { inviteQr } from './invite.ts';
 
 const publicFiles: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
+  '/favicon.png': ['favicon.png', 'image/png'],
   '/style.css': ['style.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
 };
