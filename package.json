@@ -1,0 +1,24 @@
+{
+  "name": "secret-mission",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p cloudflare/tsconfig.json",
+    "start": "node src/server.ts",
+    "test": "node --test test/game.test.ts",
+    "test:e2e": "node --test test/browser.test.ts",
+    "dev:cloudflare": "wrangler dev",
+    "deploy:cloudflare": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^24.0.0",
+    "playwright": "^1.58.0",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a101b">
+  <meta name="description" content="通話しながら遊べる、3〜8人の秘密任務パーティーゲーム。">
+  <title>秘密のミッション</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="/" class="brand"><span class="brand-icon" aria-hidden="true">⌖</span><span>SECRET<span class="gold"> MISSION</span></span></a>
+      <a class="rules-link" href="/#rules"><span aria-hidden="true">ⓘ</span> 遊び方</a>
+    </div>
+  </header>
+  <main id="app">
+    <section class="landing">
+      <div class="intro">
+        <div class="eyebrow"><span class="live-dot"></span> COVERT OPERATIONS</div>
+        <h1>秘密の<span>ミッション</span></h1>
+        <p class="tagline">会話の裏で、任務を遂行せよ。</p>
+        <p class="description">いつもの通話が、だまし合いの舞台に。<br>さりげなく任務をこなし、仲間の秘密を見破ろう。</p>
+        <div class="game-facts">
+          <span><i aria-hidden="true">♙</i> 3〜8人</span>
+          <span><i aria-hidden="true">◷</i> 約5〜10分</span>
+          <span><i aria-hidden="true">◫</i> 外部通話でプレイ</span>
+        </div>
+      </div>
+      <div class="radar" aria-hidden="true">
+        <div class="radar-grid"></div>
+        <div class="radar-face">
+          <div class="sweep"></div>
+          <div class="radar-cross"></div>
+          <i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="ring r4"></i>
+          <i class="blip b1"></i><i class="blip b2"></i><i class="blip b3"></i>
+          <i class="radar-center"></i>
+        </div>
+        <span class="coord north">N</span><span class="coord east">E</span>
+        <span class="coord south">S</span><span class="coord west">W</span>
+      </div>
+      <form class="access panel" id="access">
+        <h2>ルームに入る</h2>
+        <p>仲間を招待するか、コードで参加できます。</p>
+        <label for="name">ニックネーム</label>
+        <input id="name" name="name" placeholder="ニックネームを入力" maxlength="16" required autocomplete="nickname">
+        <button class="primary create" type="submit" value="create"><span aria-hidden="true">＋</span> ルームを作成</button>
+        <div class="divider"><span>または招待コードで参加</span></div>
+        <div class="join-row">
+          <input id="code" name="code" aria-label="参加コード" placeholder="例 ABC234" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button class="secondary join" type="submit" value="join">参加 <span aria-hidden="true">→</span></button>
+        </div>
+        <p id="access-error" class="error" role="alert"></p>
+      </form>
+    </section>
+    <section class="rules" id="rules" aria-labelledby="rules-heading">
+      <div class="section-heading"><h2 id="rules-heading">遊び方</h2><span></span></div>
+      <div class="rule-grid">
+        <article><span class="rule-icon" aria-hidden="true">◈</span><div><h3>秘密の任務を受け取る</h3><p>各プレイヤーに、自分だけが見られる任務が配られます。</p></div></article>
+        <article><span class="rule-icon" aria-hidden="true">◷</span><div><h3>通話の中で任務を遂行</h3><p>Google Meetなどで話しながら、気づかれずに任務を達成します。</p></div></article>
+        <article><span class="rule-icon" aria-hidden="true">⌖</span><div><h3>仲間の任務を見破る</h3><p>4択で推理。答え合わせでは投票で達成を判定します。</p></div></article>
+      </div>
+      <details class="scoring">
+        <summary>得点と投票のルール</summary>
+        <p>本人以外の過半数が承認した任務は100点。誰にも見破られなかった場合はさらに50点です。推理の正解は1人につき100点です。</p>
+        <p>推理は60秒、達成の承認投票は90秒です。全員が回答・投票すると次に進みます。</p>
+      </details>
+    </section>
+    <section id="room" hidden aria-label="ゲームルーム"></section>
+  </main>
+  <footer class="site-footer"><span>SECRET MISSION</span><span>通話の準備ができたら、任務開始。</span></footer>
+</body>
+</html>
